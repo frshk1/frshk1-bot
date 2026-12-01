@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+import traceback
 from datetime import datetime
 
 import aiohttp
@@ -11,13 +12,15 @@ from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+)
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0") or "0")
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
 
-# Render автоматически передаёт RENDER_EXTERNAL_URL (например, https://frshk1-bot.onrender.com)
 BASE_WEBHOOK_URL = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
 WEBHOOK_PATH = "/webhook"
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "frshk1_secret_token").strip()
@@ -40,7 +43,6 @@ def is_admin(message: types.Message) -> bool:
 
 
 def extract_date_from_text(text: str) -> str:
-    """Достаёт дату из строки вида [ 2026-11-28 ], иначе возвращает текущую."""
     match = re.search(r"\[\s*(\d{4}-\d{2}-\d{2})\s*\]", text)
     if match:
         return match.group(1)
@@ -48,7 +50,6 @@ def extract_date_from_text(text: str) -> str:
 
 
 def extract_position(line: str) -> int | None:
-    """Достаёт только позицию из строки вида '5 / 9 | 44.477s | 🇷🇺 frshk1'."""
     match = re.match(r"^\s*#?\s*(\d{1,4})\s*(?:/|\||\)|\.|-)", line.strip())
     if match:
         return int(match.group(1))
@@ -56,7 +57,6 @@ def extract_position(line: str) -> int | None:
 
 
 def to_youtube_embed(url: str) -> str | None:
-    """Преобразует ссылку YouTube / Shorts / youtu.be в embed-URL."""
     match = re.search(
         r"(?:youtube\.com/(?:watch\?v=|shorts/|embed/)|youtu\.be/)([A-Za-z0-9_-]{11})",
         url.strip(),
@@ -164,3 +164,49 @@ async def handle_results(message: types.Message) -> None:
         await save_github_data(session, data, sha, f"Update position #{position} for {event_date}")
 
     await message.answer(f"Сохранено: позиция *#{position}* за *{event_date}*", parse_mode="Markdown")
+
+
+async def on_startup(bot: Bot) -> None:
+    if not BASE_WEBHOOK_URL:
+        logging.warning("RENDER_EXTERNAL_URL не задан — вебхук не зарегистрирован автоматически.")
+        return
+    webhook_url = f"{BASE_WEBHOOK_URL}{WEBHOOK_PATH}"
+    try:
+        await bot.set_webhook(
+            url=webhook_url,
+            secret_token=WEBHOOK_SECRET,
+            drop_pending_updates=False,
+        )
+        logging.info("Webhook установлен: %s", webhook_url)
+    except Exception:
+        logging.error("Ошибка при установке webhook:\n%s", traceback.format_exc())
+
+
+async def healthcheck(_request: web.Request) -> web.Response:
+    return web.Response(text="OK // frshk1 bot is running")
+
+
+def main() -> None:
+    try:
+        dp.startup.register(on_startup)
+
+        app = web.Application()
+        app.router.add_get("/", healthcheck)
+
+        webhook_handler = SimpleRequestHandler(
+            dispatcher=dp,
+            bot=bot,
+            secret_token=WEBHOOK_SECRET,
+        )
+        webhook_handler.register(app, path=WEBHOOK_PATH)
+        setup_application(app, dp, bot=bot)
+
+        logging.info("Запуск сервера на порту %s", PORT)
+        web.run_app(app, host="0.0.0.0", port=PORT)
+    except Exception:
+        logging.error("Критическая ошибка запуска bot.py:\n%s", traceback.format_exc())
+        raise
+
+
+if __name__ == "__main__":
+    main()
