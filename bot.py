@@ -1,16 +1,27 @@
-import asyncio
 import base64
 import json
+import logging
 import os
 import re
 from datetime import datetime
+
 import aiohttp
+from aiohttp import web
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
+from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
+
+logging.basicConfig(level=logging.INFO)
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0") or "0")
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
+
+# Render автоматически передаёт RENDER_EXTERNAL_URL (например, https://frshk1-bot.onrender.com)
+BASE_WEBHOOK_URL = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+WEBHOOK_PATH = "/webhook"
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "frshk1_secret_token").strip()
+PORT = int(os.getenv("PORT", "10000"))
 
 REPO_OWNER = "frshk1"
 REPO_NAME = "frshk1"
@@ -18,7 +29,7 @@ FILE_PATH = "data.json"
 TARGET_NICK = "frshk1"
 
 if not BOT_TOKEN or not ADMIN_ID or not GITHUB_TOKEN:
-    raise RuntimeError("Не заданы BOT_TOKEN, ADMIN_ID или GITHUB_TOKEN")
+    raise RuntimeError("Не заданы BOT_TOKEN, ADMIN_ID или GITHUB_TOKEN.")
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
@@ -29,6 +40,7 @@ def is_admin(message: types.Message) -> bool:
 
 
 def extract_date_from_text(text: str) -> str:
+    """Достаёт дату из строки вида [ 2026-11-28 ], иначе возвращает текущую."""
     match = re.search(r"\[\s*(\d{4}-\d{2}-\d{2})\s*\]", text)
     if match:
         return match.group(1)
@@ -36,6 +48,7 @@ def extract_date_from_text(text: str) -> str:
 
 
 def extract_position(line: str) -> int | None:
+    """Достаёт только позицию из строки вида '5 / 9 | 44.477s | 🇷🇺 frshk1'."""
     match = re.match(r"^\s*#?\s*(\d{1,4})\s*(?:/|\||\)|\.|-)", line.strip())
     if match:
         return int(match.group(1))
@@ -43,6 +56,7 @@ def extract_position(line: str) -> int | None:
 
 
 def to_youtube_embed(url: str) -> str | None:
+    """Преобразует ссылку YouTube / Shorts / youtu.be в embed-URL."""
     match = re.search(
         r"(?:youtube\.com/(?:watch\?v=|shorts/|embed/)|youtu\.be/)([A-Za-z0-9_-]{11})",
         url.strip(),
@@ -97,7 +111,7 @@ async def save_github_data(
 @dp.message(Command("start"), is_admin)
 async def cmd_start(message: types.Message) -> None:
     await message.answer(
-        "Бот активен:\n"
+        "Бот активен (Webhook / Render):\n"
         "• Перешлите таблицу результатов — сохраню позицию для `frshk1`.\n"
         "• Отправьте ссылку на YouTube — обновлю *Best Moments*.",
         parse_mode="Markdown",
@@ -150,11 +164,3 @@ async def handle_results(message: types.Message) -> None:
         await save_github_data(session, data, sha, f"Update position #{position} for {event_date}")
 
     await message.answer(f"Сохранено: позиция *#{position}* за *{event_date}*", parse_mode="Markdown")
-
-
-async def main() -> None:
-    await dp.start_polling(bot)
-
-
-if __name__ == "__main__":
-    asyncio.run(main())
