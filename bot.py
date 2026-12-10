@@ -26,10 +26,10 @@ WEBHOOK_PATH = "/webhook"
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "frshk1_secret_token").strip()
 PORT = int(os.getenv("PORT", "10000"))
 
-REPO_OWNER = "frshk1"
-REPO_NAME = "frshk1"
+REPO_OWNER = "frshk1ltb"
+REPO_NAME = "frshk1ltb"
 FILE_PATH = "data.json"
-TARGET_NICK = "frshk1"
+TARGET_NICK = "frshk1ltb"
 
 if not BOT_TOKEN or not ADMIN_ID or not GITHUB_TOKEN:
     raise RuntimeError("Не заданы BOT_TOKEN, ADMIN_ID или GITHUB_TOKEN.")
