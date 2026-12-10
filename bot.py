@@ -26,8 +26,8 @@ WEBHOOK_PATH = "/webhook"
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "frshk1_secret_token").strip()
 PORT = int(os.getenv("PORT", "10000"))
 
-REPO_OWNER = "frshk1"
-REPO_NAME = "frshk1"
+REPO_OWNER = "frshk1ltb"
+REPO_NAME = "frshk1ltb"
 FILE_PATH = "data.json"
 TARGET_NICK = "frshk1ltb"
 
